@@ -7,7 +7,7 @@ It also embeds their data (variables, tables, resources) into the program, so th
 - Build: `PY=<python with capstone and pefile> ./build.sh && ./package.sh` (needs Homebrew sdl2 and sdl3)
 - Check the translation against an x86 emulator: `python tools/verify.py .. /tmp/verify` (also needs unicorn)
 - `package.sh` replaces `/Applications/Nový Robinson.app`; there is no other copy of the app
-- Git holds only the sources; `build.sh` makes `gen/` and `build/` again from the original game files in the parent folder
+- Git holds the sources and `menu/` (pictures derived from the original game, which `build.sh` cannot make); `build.sh` makes `gen/` and `build/` again from the original game files in the parent folder
 - Saves: `~/Library/Application Support/Novy Robinson/`. The game data inside the app is never modified.
 - Scripted run: `ROBY_LOG=1 ROBY_TEST="8000 click 330 77;12000 shot a.bmp;13000 quit" build/robinson` with `ROBY_DATA=..`
 - The picture is drawn with Metal on its own thread (`src/view.m`), so a delay in macOS window composition cannot stop the game
