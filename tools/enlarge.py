@@ -24,6 +24,9 @@ def merge(page, names):
 load, save = L('load'), L('save')
 # neighbouring buttons on separate pages: a tile can touch two, and only one is pressed at a time
 P = [base, merge(main, ['press1', 'press3', 'press5']), merge(main, ['press2', 'press4']), load, merge(load, ['loadpress1', 'loadpress2']), save, merge(save, ['savepress1', 'savepress2'])]
+lit = save.copy()
+for i in range(5, 12): r = np.s_[50 + i // 4 * 130:146 + i // 4 * 130, 16 + i % 4 * 160:144 + i % 4 * 160]; lit[r] = L(f'lit{i}')[r]
+P.append(lit)
 P[1][285:460] = P[2][285:460] = base[285:460]
 bgrx = lambda a: np.dstack([a[..., 2], a[..., 1], a[..., 0], np.zeros(a.shape[:2], 'uint8')]).tobytes()
 open(f'{out}/pages.bin', 'wb').write(b''.join(map(bgrx, P)))
