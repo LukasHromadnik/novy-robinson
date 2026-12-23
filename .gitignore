@@ -1,0 +1,5 @@
+# made by build.sh and package.sh; gen/ also contains data of the original game
+/build/
+/gen/
+__pycache__/
+.DS_Store
