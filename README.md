@@ -22,7 +22,7 @@ Hra samotná zůstala stejná. Kolem ní se změnilo:
 
 ## Instalace
 
-- Release: novy-robinson.dmg (1.0.0)
+- Release: [novy-robinson.dmg](https://github.com/LukasHromadnik/novy-robinson/releases/download/1.0.0/novy-robinson.dmg) ([1.0.0](https://github.com/LukasHromadnik/novy-robinson/releases/tag/1.0.0))
 - [Ze zdroje](Install.md)
 
 Potřebuješ Mac s Apple Silicon a macOS 27.2 nebo novější.
