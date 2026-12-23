@@ -10,6 +10,7 @@ install_name_tool -change "$L" @executable_path/../Frameworks/libSDL2.dylib "$T/
 cp -L /opt/homebrew/opt/sdl3/lib/libSDL3.0.dylib "$T/Contents/Frameworks/libSDL3.dylib"; chmod u+w "$T/Contents/Frameworks/libSDL3.dylib"; install_name_tool -id @rpath/libSDL3.dylib "$T/Contents/Frameworks/libSDL3.dylib" 2>/dev/null
 R="$T/Contents/Resources/game"; for f in minigame.wdt MINIGAME.SDT baloon.dat CHESS.DAT crypt.dat DEMO.DAT HOUSE.DAT LOGO.DAT MAP.DAT PIPE.DAT; do cp -c "$G/$f" "$R/"; done
 cp -c "$G"/*.MV "$R/"; cp -cR "$G/DATA" "$R/DATA"
+[ -f menu/pages.bin ] || { echo "menu/ is missing, see README.md"; exit 1; }; cp -cR menu "$T/Contents/Resources/menu"
 [ -f icon.icns ] && cp icon.icns "$T/Contents/Resources/"
 cat > "$T/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>

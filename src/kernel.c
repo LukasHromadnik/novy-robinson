@@ -29,26 +29,28 @@ static bool resolve(const char *root, const char *r, char *out, size_t n) { // c
 static bool hidden(const char *r) { char b[1024], p[1100]; snprintf(b, sizeof b, "%s.deleted", r); return resolve(sdir, b, p, sizeof p); }
 static bool find(const char *r, char *out, size_t n) { if (resolve(sdir, r, out, n)) return true; if (hidden(r)) return false; return resolve(ddir, r, out, n); }
 static void mkparents(char *p) { for (char *q = p + strlen(sdir) + 1; (q = strchr(q, '/')); q++) { *q = 0; mkdir(p, 0755); *q = '/'; } }
-typedef struct { int fd; uint8_t *mem; uint32_t len, pos; bool used, map; char name[64]; } File;
+extern void menu_shot_read(int slot, int fd, bool original), menu_shot_write(int slot, int fd);
+static int slot_of(const char *r) { int n = -1, e = 0; return sscanf(r, "%*4[dataDATA]/%d.%*[nN]%*[gG]%*[bB]%n", &n, &e) == 1 && e && !r[e] && n >= 0 && n < 12 ? n : -1; } // picture of a saved game
+typedef struct { int fd, shot; uint8_t *mem; uint32_t len, pos; bool used, map; char name[64]; } File;
 static File files[4096];
 static File *fil(uint32_t h) { return h >= 0x30000 && h < 0x30000 + 4096 * 4 && files[(h - 0x30000) / 4].used ? &files[(h - 0x30000) / 4] : 0; }
 API(CreateFileA, 7) {
     char r[1024], p[1100]; const char *w = PSTR(a[0]); rel(w, r, sizeof r); int i = 1; while (i < 4096 && files[i].used) i++; if (i == 4096) { last_error = 4; return -1; } File *f = &files[i]; memset(f, 0, sizeof *f); f->fd = -1;
     bool wr = a[1] & 0x40000000; uint32_t disp = a[4];
     if (!strcasecmp(r, "config.dat") && !wr) { f->mem = (uint8_t *)"xgc:\\\r\n\x1a"; f->len = 8; } // picture through GDI, data in the root of c:
-    else if (!wr) { if (!find(r, p, sizeof p) || (f->fd = open(p, O_RDONLY)) < 0) { LOG("open %s: missing", r); last_error = 2; return -1; } struct stat st; fstat(f->fd, &st); if (S_ISDIR(st.st_mode)) { close(f->fd); last_error = 5; return -1; } }
+    else if (!wr) { if (!find(r, p, sizeof p) || (f->fd = open(p, O_RDONLY)) < 0) { LOG("open %s: missing", r); last_error = 2; return -1; } struct stat st; fstat(f->fd, &st); if (S_ISDIR(st.st_mode)) { close(f->fd); last_error = 5; return -1; } if (slot_of(r) >= 0) menu_shot_read(slot_of(r), f->fd, !strncmp(p, ddir, strlen(ddir)) && p[strlen(ddir)] == '/'); }
     else {
         char s[1100]; bool have = find(r, p, sizeof p), over = resolve(sdir, r, s, sizeof s);
         if (disp == 1 && have) { last_error = 80; return -1; } if ((disp == 3 || disp == 5) && !have) { last_error = 2; return -1; }
         mkparents(s); bool keep = disp == 3 || disp == 4;
         if (have && !over && keep) { int in = open(p, O_RDONLY), o = open(s, O_CREAT | O_TRUNC | O_WRONLY, 0644); char b[65536]; ssize_t k; while ((k = read(in, b, sizeof b)) > 0) if (write(o, b, k) != k) break; close(in); close(o); }
         f->fd = open(s, O_RDWR | O_CREAT | (keep ? 0 : O_TRUNC), 0644); if (f->fd < 0) { last_error = 5; return -1; }
-        strlcat(s, ".deleted", sizeof s); unlink(s); LOG("write %s", r);
+        strlcat(s, ".deleted", sizeof s); unlink(s); LOG("write %s", r); f->shot = slot_of(r) + 1;
     }
     strlcpy(f->name, r, sizeof f->name); f->used = true; last_error = 0; if (verbose > 1 || !wr) LOG("open %s -> %x", r, 0x30000 + i * 4); return 0x30000 + i * 4;
 }
 extern bool obj_close(uint32_t h);
-API(CloseHandle, 1) { File *f = fil(a[0]); if (!f) return obj_close(a[0]); if (f->fd >= 0) close(f->fd); f->used = false; return 1; }
+API(CloseHandle, 1) { File *f = fil(a[0]); if (!f) return obj_close(a[0]); if (f->shot) menu_shot_write(f->shot - 1, f->fd); if (f->fd >= 0) close(f->fd); f->used = false; return 1; }
 API(ReadFile, 5) { File *f = fil(a[0]); if (!f) { last_error = 6; return 0; } ssize_t n; if (f->mem) { n = f->len - f->pos; if (n > a[2]) n = a[2]; memcpy(MEM + a[1], f->mem + f->pos, n); f->pos += n; } else n = read(f->fd, MEM + a[1], a[2]); if (n < 0) { last_error = 30; return 0; } if (a[3]) M32(a[3]) = n; return 1; }
 API(WriteFile, 5) { if (a[0] == 0x7001 || a[0] == 0x7002) { fwrite(PSTR(a[1]), 1, a[2], stderr); if (a[3]) M32(a[3]) = a[2]; return 1; } File *f = fil(a[0]); if (!f || f->fd < 0) { last_error = 6; return 0; } ssize_t n = write(f->fd, MEM + a[1], a[2]); if (n < 0) { last_error = 112; return 0; } if (a[3]) M32(a[3]) = n; return 1; }
 API(SetFilePointer, 4) { File *f = fil(a[0]); if (!f) { last_error = 6; return -1; } if (f->mem) { int64_t q = (int32_t)a[1] + (a[3] == 0 ? 0 : a[3] == 1 ? f->pos : f->len); if (q < 0) return -1; f->pos = q > f->len ? f->len : q; last_error = 0; return f->pos; } off_t o = lseek(f->fd, (int32_t)a[1], a[3]); if (o < 0) { last_error = 131; return -1; } if (a[2]) M32(a[2]) = 0; last_error = 0; return (uint32_t)o; }

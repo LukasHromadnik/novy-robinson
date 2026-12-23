@@ -309,6 +309,8 @@ class Gen:
         0x40a441:('before','{extern void intro_begin(void);intro_begin();}'), # intro: logo and title become one picture (user.c)
         0x40a49d:('instead','{extern int intro_picture(int);if(intro_picture(M32(ebp-0x400)))goto L40a53e;goto L40a44d;}'), # no 3 s waits or fade-outs
         0x40a510:('before','{extern void intro_end(void);intro_end();}'), # intro broken off
+        0x40661d:('before','{extern void menu_begin(void);menu_begin();}'), # menu object made, before its first picture
+        0x406840:('before','{extern void menu_end(void);menu_end();}'), # menu object destroyed
         0x414eb9:('before','{extern int glide_due(void);if(!glide_due())goto L415119;}'), # the view follows its target
         0x418d36:('instead','{extern uint32_t scroll_step(int);eax-=scroll_step((int)eax);}'), # pointer at the left edge; eax: position
         0x418d46:('instead','{extern uint32_t scroll_now;edx-=scroll_now;}'), 0x418d5a:('instead','{extern uint32_t scroll_now;edx-=scroll_now;}'),

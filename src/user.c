@@ -106,6 +106,10 @@ API(LoadCursorA, 2) {
 }
 API(SetCursor, 1) { uint32_t o = cur; if (cur != a[0]) screen_dirty = true; cur = a[0]; return o; } API(ShowCursor, 1) { curshow += a[0] ? 1 : -1; screen_dirty = true; return curshow; } API(LoadIconA, 2) { return 0x3f00; }
 API(GetCursorPos, 1) { M32(a[0]) = mx; M32(a[0] + 4) = my; return 1; } API(SetCursorPos, 2) { mx = (int)a[0]; my = (int)a[1]; if (mx < 0) mx = 0; if (my < 0) my = 0; if (mx >= SW) mx = SW - 1; if (my >= SH) my = SH - 1; if (sw && SDL_GetKeyboardFocus() == sw && !getenv("ROBY_TEST")) { float ox, oy, s = fit(&ox, &oy); SDL_WarpMouseInWindow(sw, ox + (mx + .5f) * s, oy + (my + .5f) * s); } return 1; }
+static void pointer(Pointer *q) { // the same as a picture of its own
+    memset(q, 0, sizeof *q); uint32_t i = cur - 0x3000; if (curshow < 0 || i >= (uint32_t)ncur) return; Cursor *k = &curs[i]; q->x = mx - k->hx; q->y = my - k->hy;
+    for (int y = 0; y < k->h; y++) for (int x = 0; x < k->w; x++) if (!k->and[y * 64 + x]) q->px[y * 64 + x] = 0xff000000 | k->xor[y * 64 + x];
+}
 void draw_cursor(uint32_t *px) { if (intro) return; uint32_t i = cur - 0x3000; if (curshow < 0 || i >= (uint32_t)ncur) return; Cursor *k = &curs[i]; for (int y = 0; y < k->h; y++) for (int x = 0; x < k->w; x++) { int X = mx - k->hx + x, Y = my - k->hy + y; if (X < 0 || Y < 0 || X >= SW || Y >= SH) continue; uint32_t *d = &px[Y * SW + X]; *d = ((k->and[y * 64 + x] ? *d : 0) ^ k->xor[y * 64 + x]) & 0xffffff; } }
 // ---- moving the view (called from the patched places in tools/recompile.py)
 uint32_t scroll_now; // pixels to move in this pass
@@ -132,7 +136,7 @@ static void script_step(void) {
     if (fuzz && now_ms() - fuzzt > 350) { fuzzt = now_ms(); mx = rand() % SW; my = rand() % (rand() % 6 ? 400 : 474); if (my > 400 && mx > 560) mx = 300; mouse(0x200); int right = rand() % 9 == 0; mbuttons |= right ? 2 : 1; mouse(right ? 0x204 : 0x201); mbuttons = 0; mouse(right ? 0x205 : 0x202); }
     while (script && *script) { int t, x = 0, y = 0; char cmd[32], arg[512] = ""; char *e = strchr(script, ';'); if (sscanf(script, "%d %31[^ ;] %511[^;]", &t, cmd, arg) < 2) { script = 0; return; } if ((int)(now_ms() - t0) < t) return; sscanf(arg, "%d %d", &x, &y); LOG("test: %d %s %s", t, cmd, arg);
         if (!strcmp(cmd, "mini")) { script = e ? e + 1 : 0; uint32_t d = import_addr("SetCurrentDirectoryA"), root; gstrdup("C:\\", &root); guest_call(me, d, 1, root); M32(0x473630) = 1; M32(0x473b64) = 0; uint32_t r = guest_call(me, 0x423580, 6, x, M32(0x473b60), M32(0x473b58), M32(0x4730f8), y, -1000); LOG("mini-game %d returned %d", x, r); M32(0x473b64) = 1; M32(0x473630) = 0; return; }
-        if (!strcmp(cmd, "quit")) quit_now(0); if (!strcmp(cmd, "shot")) { uint32_t *b = malloc(sizeof screen); memcpy(b, screen, sizeof screen); draw_cursor(b); SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(b, SW, SH, 32, SW * 4, SDL_PIXELFORMAT_RGB888); SDL_SaveBMP(s, arg); SDL_FreeSurface(s); free(b); }
+        if (!strcmp(cmd, "quit")) quit_now(0); if (!strcmp(cmd, "shot") || !strcmp(cmd, "raw")) { uint32_t *b = malloc(sizeof screen); memcpy(b, screen, sizeof screen); if (*cmd == 's') draw_cursor(b); SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(b, SW, SH, 32, SW * 4, SDL_PIXELFORMAT_RGB888); SDL_SaveBMP(s, arg); SDL_FreeSurface(s); free(b); }
         if (!strcmp(cmd, "move") || !strcmp(cmd, "click") || !strcmp(cmd, "rclick")) { mx = x; my = y; mouse(0x200); if (*cmd == 'c') { mbuttons |= 1; mouse(0x201); mbuttons &= ~1; mouse(0x202); } if (*cmd == 'r') { mbuttons |= 2; mouse(0x204); mbuttons &= ~2; mouse(0x205); } }
         if (!strcmp(cmd, "down")) { mx = x; my = y; mouse(0x200); mbuttons |= 1; mouse(0x201); } if (!strcmp(cmd, "up")) { mx = x; my = y; mouse(0x200); mbuttons &= ~1; mouse(0x202); }
         extern void real_mouse(double, double, int), real_key(int, int), real_info(void); if (!strcmp(cmd, "rmove") || !strcmp(cmd, "rpress")) real_mouse((x + .5) / SW, (y + .5) / SH, cmd[1] == 'p'); if (!strcmp(cmd, "size")) SDL_SetWindowSize(sw, x, y); if (!strcmp(cmd, "rkey")) real_key(x, y); if (!strcmp(cmd, "info")) { real_info(); uint32_t v = M32(0x473264); fprintf(stderr, "game mouse %d,%d", mx, my); if (v) fprintf(stderr, " scene %d of %d speed %d at %u ms", M32(v + 0x50), M32(v + 0x48) - 640, M32(0x46d90c), now_ms() - t0); fputc('\n', stderr); } if (!strcmp(cmd, "fuzz")) { fuzz = x; srand(x); } if (!strcmp(cmd, "key")) { key(x, true, 0); key(x, false, 0); } if (!strcmp(cmd, "text")) for (char *p = arg; *p; p++) put(focus ? focus : active, 0x102, (uint8_t)*p, 1); if (!strcmp(cmd, "log")) verbose = x; script = e ? e + 1 : 0; }
@@ -175,6 +179,11 @@ int intro_picture(int i) { // picture i is complete on the screen; 1: the intro 
     intro = 2; screen_dirty = true; present(true); intro_t = now_ms(); return 1;
 }
 void intro_hold(void) { if (intro != 2 || !is_main()) return; while (now_ms() - intro_t < INTRO_MS) { present(false); nap(1000); } intro = 0; }
+// The menu (with its load and save pages) is shown in high resolution, see menu.m. Its last picture stays until the game draws another one, and until then it counts as the menu.
+static int menu; static uint32_t menu_last[SW * SH]; // 1: open; 2: closed, last picture still shown
+void menu_begin(void) { menu_scene(screen); menu = 1; LOG("menu open"); }
+void menu_end(void) { menu = 2; memcpy(menu_last, screen, sizeof screen); LOG("menu closed"); }
+static bool menu_shown(void) { if (menu == 2 && memcmp(menu_last, screen, sizeof screen)) menu = 0; return menu; }
 void ui_init(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"); SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "0"); if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) fatal("SDL: %s", SDL_GetError());
     SDL_Rect r = {0, 0, 1280, 960}; SDL_GetDisplayUsableBounds(0, &r); int k = 2; if (r.w < 1280 || r.h < 990) k = 1; int w = SW * k, h = SH * k; if (k == 1 && r.h > 780) w = 960, h = 720;
@@ -183,5 +192,5 @@ void ui_init(void) {
 }
 void present(bool force) { // at most 60 times a second; view.m draws it
     static uint32_t last; if (!is_main()) return; script_step(); uint32_t t = now_ms(); if (t - last < 16 && !force) return; static uint32_t lp; if (t - lp > 100) { lp = t; pump(); } if (!screen_dirty || intro == 1) return; last = t; screen_dirty = false;
-    static uint32_t b[SW * SH]; memcpy(b, screen, sizeof b); draw_cursor(b); view_show(b);
+    static uint32_t b[SW * SH]; memcpy(b, screen, sizeof b); static Pointer q; bool m = menu_shown() && menu_ready(); if (m) pointer(&q); else draw_cursor(b); view_show(b, m ? &q : 0);
 }
